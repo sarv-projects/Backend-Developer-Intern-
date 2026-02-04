@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrimeTrade Assessment</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .container { border: 1px solid #ccc; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        input, button { padding: 10px; margin: 5px 0; width: 100%; box-sizing: border-box; }
+        button { background-color: #28a745; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #218838; }
+        .hidden { display: none; }
+        .task-item { background: #f9f9f9; padding: 10px; margin-bottom: 5px; display: flex; justify-content: space-between; }
+        .delete-btn { background: #dc3545; width: auto; }
+        #message { color: blue; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>Backend Assessment Demo</h2>
+    <div id="message"></div>
+
+    <div id="auth-section" class="container">
+        <h3>Login / Register</h3>
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <input type="text" id="role" placeholder="Role (user/admin) [For Register Only]">
+        <button onclick="login()">Login</button>
+        <button onclick="register()" style="background-color: #007bff;">Register</button>
+    </div>
+
+    <div id="dashboard-section" class="container hidden">
+        <h3>Task Dashboard <button onclick="logout()" style="background-color: #6c757d; width: auto; float: right;">Logout</button></h3>
+        
+        <h4>Create New Task</h4>
+        <input type="text" id="taskTitle" placeholder="Task Title">
+        <input type="text" id="taskDesc" placeholder="Description">
+        <button onclick="createTask()">Add Task</button>
+
+        <h4>Your Tasks</h4>
+        <div id="tasks-list"></div>
+    </div>
+
+    <script>
+        const API_URL = "http://localhost:8000";
+        let token = localStorage.getItem("token");
+
+        if (token) showDashboard();
+
+        async function register() {
+            const username = document.getElementById("username").value;
+            const password = document.getElementById("password").value;
+            const role = document.getElementById("role").value || "user";
+
+            const res = await fetch(`${API_URL}/register`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username, password, role })
+            });
+            const data = await res.json();
+            document.getElementById("message").innerText = data.message || data.detail;
+        }
+
+        async function login() {
+            const username = document.getElementById("username").value;
+            const password = document.getElementById("password").value;
+            const formData = new URLSearchParams();
+            formData.append('username', username);
+            formData.append('password', password);
+
+            const res = await fetch(`${API_URL}/token`, {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: formData
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                token = data.access_token;
+                localStorage.setItem("token", token);
+                showDashboard();
+            } else {
+                document.getElementById("message").innerText = "Login Failed";
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem("token");
+            location.reload();
+        }
+
+        function showDashboard() {
+            document.getElementById("auth-section").classList.add("hidden");
+            document.getElementById("dashboard-section").classList.remove("hidden");
+            fetchTasks();
+        }
+
+        async function fetchTasks() {
+            const res = await fetch(`${API_URL}/tasks`, {
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            const tasks = await res.json();
+            const list = document.getElementById("tasks-list");
+            list.innerHTML = "";
+            tasks.forEach(task => {
+                list.innerHTML += `
+                    <div class="task-item">
+                        <span><b>${task.title}</b>: ${task.description}</span>
+                        <button class="delete-btn" onclick="deleteTask(${task.id})">Del</button>
+                    </div>`;
+            });
+        }
+
+        async function createTask() {
+            const title = document.getElementById("taskTitle").value;
+            const description = document.getElementById("taskDesc").value;
+
+            await fetch(`${API_URL}/tasks`, {
+                method: "POST",
+                headers: { 
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify({ title, description })
+            });
+            fetchTasks();
+        }
+
+        async function deleteTask(id) {
+            await fetch(`${API_URL}/tasks/${id}`, {
+                method: "DELETE",
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            fetchTasks();
+        }
+    </script>
+</body>
+</html>
